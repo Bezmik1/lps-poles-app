@@ -11,24 +11,30 @@ import { LoginPage } from '../pages/LoginPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
+import { AuthProvider } from '../features/auth/AuthContext';
+import { ProtectedRoute } from '../features/auth/ProtectedRoute'; // <--- Импорт
+
 export default function App() {
   return (
-    <>
-      {/* Провайдер уведомлений. position="top-right" означает, 
-          что плашки будут появляться в правом верхнем углу */}
+    <AuthProvider>
       <Notifications position="top-right" />
-
       <Routes>
         <Route element={<AppLayout />}>
+          {/* Публичные маршруты */}
           <Route index element={<PhotosListPage />} />
-          <Route path="photos/upload" element={<PhotoUploadPage />} />
           <Route path="photos/:id" element={<PhotoDetailsPage />} />
-          <Route path="photos/:id/edit" element={<PhotoEditPage />} />
           <Route path="login" element={<LoginPage />} />
-          <Route path="profile" element={<ProfilePage />} />
+
+          {/* Защищенные маршруты (только для авторизованных) */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="photos/upload" element={<PhotoUploadPage />} />
+            <Route path="photos/:id/edit" element={<PhotoEditPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+          </Route>
+
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
-    </>
+    </AuthProvider>
   );
 }
