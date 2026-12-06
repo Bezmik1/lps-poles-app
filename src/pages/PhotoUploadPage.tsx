@@ -5,11 +5,22 @@ import {
 } from '@mantine/core';
 import { Dropzone, IMAGE_MIME_TYPE } from '@mantine/dropzone';
 import { useNavigate } from 'react-router-dom';
-import { notifications } from '@mantine/notifications'; // <-- Импорт уведомлений
+import { notifications } from '@mantine/notifications';
 import type { PoleType, PoleMaterial, PoleCondition } from '../shared/types';
 import {
   poleTypeLabels, materialLabels, conditionLabels,
 } from '../shared/utils/labels';
+import { photoApi } from '../entities/pole-photo/api';
+
+// Вспомогательная функция для превращения файла в строку (Base64)
+const convertToBase64 = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = (error) => reject(error);
+  });
+};
 
 export function PhotoUploadPage() {
   const navigate = useNavigate();
@@ -24,7 +35,7 @@ export function PhotoUploadPage() {
   const [longitude, setLongitude] = useState<number | ''>('');
   
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false); // Состояние загрузки кнопки
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleNumberChange =
     (setter: React.Dispatch<React.SetStateAction<number | ''>>) =>
@@ -47,13 +58,12 @@ export function PhotoUploadPage() {
     setErrors((e) => ({ ...e, file: '' }));
   };
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     const next: Record<string, string> = {};
     if (!file) next.file = 'Загрузите фотографию';
     if (!poleType) next.poleType = 'Укажите тип опоры';
     if (!material) next.material = 'Укажите материал';
     
-    // Строгая валидация координат
     if (latitude !== '' && (latitude < -90 || latitude > 90)) {
       next.latitude = 'Широта должна быть от -90 до 90';
     }
@@ -64,22 +74,44 @@ export function PhotoUploadPage() {
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
-    // Имитация отправки на сервер
     setIsSubmitting(true);
     
-    setTimeout(() => {
-      console.log('Отправка (мок):', { file: file?.name, poleType, material, condition, comment, latitude, longitude });
+    try {
+      // 1. Превращаем реальный файл картинки в Base64
+      let base64Image = "";
+      if (file) {
+        base64Image = await convertToBase64(file);
+      }
+
+      // 2. Отправляем данные на сервер
+      await photoApi.create({
+        image_url: base64Image, // <--- ТЕПЕРЬ ОТПРАВЛЯЕТСЯ САМА КАРТИНКА
+        file_name: file?.name || 'unknown.jpg',
+        pole_type: poleType,
+        material: material,
+        condition: condition,
+        confidence: 0.95, // Мок-значение
+        latitude: latitude === '' ? null : latitude,
+        longitude: longitude === '' ? null : longitude,
+        comment: comment || null,
+      });
       
-      // Показываем зеленое уведомление об успехе
       notifications.show({
         title: 'Успешно сохранено',
         message: 'Фотография добавлена в базу данных',
         color: 'green',
       });
 
-      setIsSubmitting(false);
       navigate('/');
-    }, 1000); // Имитация задержки сети 1 сек
+    } catch (err: any) {
+      notifications.show({
+        title: 'Ошибка при сохранении',
+        message: err.message || 'Проверьте соединение с сервером',
+        color: 'red',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

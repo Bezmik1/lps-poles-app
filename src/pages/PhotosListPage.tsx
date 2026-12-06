@@ -10,55 +10,41 @@ import {
   Button, 
   Transition 
 } from '@mantine/core';
-import { useMemo, useState, useEffect } from 'react';
-import { mockPhotos } from '../shared/data/mockPhotos';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { PolePhotoCard } from '../entities/pole-photo/PolePhotoCard';
 import { poleTypeLabels } from '../shared/utils/labels';
 import type { PolePhoto } from '../shared/types';
+import { photoApi } from '../entities/pole-photo/api'; // <--- ДОБАВИЛИ ИМПОРТ API
 
 export function PhotosListPage() {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
 
-  // Состояния для симуляции API
   const [photos, setPhotos] = useState<PolePhoto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Имитация успешной загрузки (с 10% шансом ошибки)
-  const fetchPhotos = () => {
+  // Теперь это РЕАЛЬНЫЙ запрос к FastAPI
+  const fetchPhotos = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     
-    setTimeout(() => {
-      const isError = Math.random() < 0.1; 
-      if (isError) {
-        setError('Не удалось загрузить данные. Проверьте соединение с сервером.');
-        setIsLoading(false);
-      } else {
-        setPhotos(mockPhotos);
-        setIsLoading(false);
-      }
-    }, 1000);
-  };
-
-  // Принудительная имитация ошибки (для кнопки)
-  const simulateError = () => {
-    setIsLoading(true);
-    setError(null);
-    
-    setTimeout(() => {
-      setError('Симуляция ошибки сети: не удалось получить данные от сервера.');
+    try {
+      const data = await photoApi.getAll();
+      setPhotos(data);
+    } catch (err: any) {
+      setError(err.message || 'Не удалось загрузить данные. Проверьте соединение с сервером.');
+    } finally {
       setIsLoading(false);
-    }, 1000);
-  };
+    }
+  }, []);
 
   // Загружаем данные при первом рендере
   useEffect(() => {
     fetchPhotos();
-  }, []);
+  }, [fetchPhotos]);
 
-  // Фильтрация
+  // Фильтрация остается без изменений (работает на клиенте)
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return photos.filter((p) => {
@@ -111,10 +97,6 @@ export function PhotosListPage() {
           clearable
           w={220}
         />
-        {/* Кнопка для демонстрации ошибки на защите */}
-        <Button color="red" variant="light" onClick={simulateError}>
-          Симулировать ошибку
-        </Button>
       </Group>
 
       {/* ЭКРАН ЗАГРУЗКИ (Скелетоны) */}

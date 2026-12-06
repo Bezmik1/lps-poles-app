@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type React from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
@@ -13,22 +13,55 @@ import {
   Image,
   Card,
   Grid,
+  Center,
+  Loader,
+  Alert,
 } from '@mantine/core';
-import { mockPhotos } from '../shared/data/mockPhotos';
-import type { PoleType, PoleMaterial, PoleCondition } from '../shared/types';
+import { notifications } from '@mantine/notifications';
+import type { PoleType, PoleMaterial, PoleCondition, PolePhoto } from '../shared/types';
 import { poleTypeLabels, materialLabels, conditionLabels } from '../shared/utils/labels';
+import { photoApi } from '../entities/pole-photo/api'; // <--- ДОБАВИЛИ ИМПОРТ
 
 export function PhotoEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const photo = mockPhotos.find((p) => p.id === id);
 
-  const [poleType, setPoleType] = useState<PoleType | null>(photo?.poleType ?? null);
-  const [material, setMaterial] = useState<PoleMaterial | null>(photo?.material ?? null);
-  const [condition, setCondition] = useState<PoleCondition>(photo?.condition ?? 'unknown');
-  const [comment, setComment] = useState(photo?.comment ?? '');
-  const [latitude, setLatitude] = useState<number | ''>(photo?.latitude ?? '');
-  const [longitude, setLongitude] = useState<number | ''>(photo?.longitude ?? '');
+  const [photo, setPhoto] = useState<PolePhoto | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Поля формы
+  const [poleType, setPoleType] = useState<PoleType | null>(null);
+  const [material, setMaterial] = useState<PoleMaterial | null>(null);
+  const [condition, setCondition] = useState<PoleCondition>('unknown');
+  const [comment, setComment] = useState('');
+  const [latitude, setLatitude] = useState<number | ''>('');
+  const [longitude, setLongitude] = useState<number | ''>('');
+
+  // Загружаем данные при монтировании
+  useEffect(() => {
+    if (!id) return;
+    setIsLoading(true);
+
+    photoApi.getById(id)
+      .then((data) => {
+        setPhoto(data);
+        // Заполняем форму полученными данными
+        setPoleType(data.poleType);
+        setMaterial(data.material);
+        setCondition(data.condition);
+        setComment(data.comment ?? '');
+        setLatitude(data.latitude ?? '');
+        setLongitude(data.longitude ?? '');
+      })
+      .catch((err) => {
+        setError(err.message || 'Не удалось загрузить данные');
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
+  }, [id]);
 
   const handleNumberChange =
     (setter: React.Dispatch<React.SetStateAction<number | ''>>) =>
@@ -43,28 +76,58 @@ export function PhotoEditPage() {
       }
     };
 
-  if (!photo) {
+  const onSave = async () => {
+    if (!id) return;
+    setIsSubmitting(true);
+
+    try {
+      // Отправляем PUT запрос на сервер
+      await photoApi.update(id, {
+        pole_type: poleType, // Отправляем snake_case, как ждет бэкенд
+        material: material,
+        condition: condition,
+        comment: comment || null,
+        latitude: latitude === '' ? null : latitude,
+        longitude: longitude === '' ? null : longitude,
+      });
+
+      notifications.show({
+        title: 'Успешно',
+        message: 'Данные фотографии обновлены',
+        color: 'green',
+      });
+
+      navigate(`/photos/${id}`);
+    } catch (err: any) {
+      // Если сервер вернул 403 (чужая фотография), мы покажем это здесь
+      notifications.show({
+        title: 'Ошибка',
+        message: err.message || 'Не удалось сохранить изменения',
+        color: 'red',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isLoading) {
     return (
-      <Stack>
-        <Title order={3}>Запись не найдена</Title>
-        <Button component={Link} to="/">← К списку</Button>
-      </Stack>
+      <Center h="50vh">
+        <Loader size="xl" />
+      </Center>
     );
   }
 
-  const onSave = () => {
-    // В лабораторной работе №5 здесь будет PUT /api/photos/:id.
-    console.log('Обновление (мок):', {
-      id: photo.id,
-      poleType,
-      material,
-      condition,
-      comment,
-      latitude: latitude === '' ? undefined : latitude,
-      longitude: longitude === '' ? undefined : longitude,
-    });
-    navigate(`/photos/${photo.id}`);
-  };
+  if (error || !photo) {
+    return (
+      <Stack>
+        <Alert color="red" title="Ошибка">
+          {error || 'Запись не найдена'}
+        </Alert>
+        <Button component={Link} to="/" w={150}>← К списку</Button>
+      </Stack>
+    );
+  }
 
   return (
     <Stack>
@@ -126,10 +189,12 @@ export function PhotoEditPage() {
             </Group>
 
             <Group justify="flex-end">
-              <Button variant="default" component={Link} to={`/photos/${photo.id}`}>
+              <Button variant="default" component={Link} to={`/photos/${photo.id}`} disabled={isSubmitting}>
                 Отмена
               </Button>
-              <Button onClick={onSave}>Сохранить</Button>
+              <Button onClick={onSave} loading={isSubmitting}>
+                Сохранить
+              </Button>
             </Group>
           </Stack>
         </Grid.Col>

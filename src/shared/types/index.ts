@@ -18,22 +18,22 @@ export type PoleCondition =
   | 'unknown';
 
 export interface PolePhoto {
-  id: string;
+  id: number;               // <--- ИСПРАВЛЕНО: было string
   imageUrl: string;
   fileName: string;
   poleType: PoleType;
   material: PoleMaterial;
   condition: PoleCondition;
   confidence: number;
-  latitude?: number;
-  longitude?: number;
-  comment?: string;
+  latitude?: number | null; // <--- Добавлено | null на случай, если бэкенд шлет null
+  longitude?: number | null;
+  comment?: string | null;
   uploadedAt: string;
-  uploadedBy: string;
+  uploadedBy: number;       // <--- ИСПРАВЛЕНО: было string
 }
 
 export interface User {
-  id: string;
+  id: number;               // <--- ИСПРАВЛЕНО: было string
   email: string;
   name: string;
 }

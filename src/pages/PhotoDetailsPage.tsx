@@ -1,31 +1,94 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
-  Image,
-  Title,
-  Group,
-  Stack,
-  Text,
-  Button,
-  Card,
-  Grid,
+  Image, Title, Group, Stack, Text, Button, Card, Grid,
+  Center, Loader, Alert, Modal, // <--- ДОБАВИЛИ Modal
 } from '@mantine/core';
-import { mockPhotos } from '../shared/data/mockPhotos';
+import { useState, useEffect } from 'react';
+import { notifications } from '@mantine/notifications'; // <--- ДОБАВИЛИ УВЕДОМЛЕНИЯ
+import { useAuth } from '../features/auth/AuthContext'; // <--- ДОБАВИЛИ АВТОРИЗАЦИЮ
 import { PoleConditionBadge } from '../entities/pole-photo/PoleConditionBadge';
 import { materialLabels, poleTypeLabels } from '../shared/utils/labels';
+import type { PolePhoto } from '../shared/types';
+import { photoApi } from '../entities/pole-photo/api';
 
 export function PhotoDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const photo = mockPhotos.find((p) => p.id === id);
+  const { user } = useAuth(); // Получаем текущего пользователя
+  
+  const [photo, setPhoto] = useState<PolePhoto | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  
+  const [isDeleting, setIsDeleting] = useState(false); // Состояние удаления
+  const [isModalOpen, setIsModalOpen] = useState(false); // Состояние окна подтверждения
 
-  if (!photo) {
+  useEffect(() => {
+    if (!id) return;
+
+    setIsLoading(true);
+    setError(null);
+
+    photoApi.getById(id)
+      .then((data) => {
+        setPhoto(data);
+      })
+      .catch((err) => {
+        setError(err.message || 'Не удалось загрузить данные фотографии');
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
+  }, [id]);
+
+  // Функция удаления
+  const handleDelete = async () => {
+    if (!id) return;
+    setIsDeleting(true);
+
+    try {
+      await photoApi.delete(id);
+      notifications.show({
+        title: 'Удалено',
+        message: 'Фотография успешно удалена',
+        color: 'green',
+      });
+      navigate('/'); // Уходим на главную
+    } catch (err: any) {
+      notifications.show({
+        title: 'Ошибка',
+        message: err.message || 'Не удалось удалить',
+        color: 'red',
+      });
+      setIsModalOpen(false);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <Center h="50vh">
+        <Loader size="xl" />
+      </Center>
+    );
+  }
+
+  if (error || !photo) {
     return (
       <Stack>
-        <Title order={3}>Запись не найдена</Title>
-        <Button component={Link} to="/">← К списку</Button>
+        <Alert color="red" title="Ошибка">
+          {error || 'Запись не найдена'}
+        </Alert>
+        <Button component={Link} to="/" w={150}>
+          ← К списку
+        </Button>
       </Stack>
     );
   }
+
+  // ПРОВЕРКА ПРАВ: сравниваем ID текущего юзера и ID загрузившего
+  const isOwner = String(user?.id) === String(photo.uploadedBy || (photo as any).uploaded_by);
 
   return (
     <Stack>
@@ -33,9 +96,18 @@ export function PhotoDetailsPage() {
         <Title order={2}>Запись #{photo.id}</Title>
         <Group>
           <Button variant="default" component={Link} to="/">← К списку</Button>
-          <Button onClick={() => navigate(`/photos/${photo.id}/edit`)}>
-            Редактировать
-          </Button>
+          
+          {/* Кнопки показываются ТОЛЬКО если ты владелец */}
+          {isOwner && (
+            <>
+              <Button color="red" variant="light" onClick={() => setIsModalOpen(true)}>
+                Удалить
+              </Button>
+              <Button onClick={() => navigate(`/photos/${photo.id}/edit`)}>
+                Редактировать
+              </Button>
+            </>
+          )}
         </Group>
       </Group>
 
@@ -91,6 +163,24 @@ export function PhotoDetailsPage() {
           </Card>
         </Grid.Col>
       </Grid>
+
+      {/* ОКНО ПОДТВЕРЖДЕНИЯ УДАЛЕНИЯ */}
+      <Modal 
+        opened={isModalOpen} 
+        onClose={() => setIsModalOpen(false)} 
+        title="Подтвердите удаление"
+        centered
+      >
+        <Text mb="lg">Вы уверены, что хотите удалить эту фотографию? Это действие нельзя отменить.</Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setIsModalOpen(false)} disabled={isDeleting}>
+            Отмена
+          </Button>
+          <Button color="red" onClick={handleDelete} loading={isDeleting}>
+            Удалить
+          </Button>
+        </Group>
+      </Modal>
     </Stack>
   );
 }
